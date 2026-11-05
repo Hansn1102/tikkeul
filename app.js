@@ -305,7 +305,8 @@ function stat(k){
 function balance(){
   const inc = sum(S.txns.filter(t => t.type === 'income'));
   const exp = sum(S.txns.filter(t => t.type === 'expense'));
-  return (S.settings.startBalance || 0) + inc - exp;
+  const sav = sum(S.txns.filter(t => t.type === 'save'));
+  return (S.settings.startBalance || 0) + inc - exp - sav;
 }
 const goalSaved = g => (g.seed || 0) + sum(S.txns.filter(t => t.type === 'save' && t.goalId === g.id));
 const sortTx = list => [...list].sort((a,b) => a.date === b.date ? b.id.localeCompare(a.id) : (a.date < b.date ? 1 : -1));
@@ -358,7 +359,7 @@ function vDash(){
     <div class="kpi">
       <div class="k"><i class="ph ph-wallet"></i>현재 잔액</div>
       <div class="v num">${won(balance())}<small>원</small></div>
-      <div class="d">시작 잔액 ${shortWon(S.settings.startBalance || 0)}원에서 누적</div>
+      <div class="d">${(() => { const sv = sum(S.txns.filter(t => t.type === 'save')); return sv ? `저축 ${shortWon(sv)}원은 묶인 돈으로 제외` : `시작 잔액 ${shortWon(S.settings.startBalance || 0)}원에서 누적`; })()}</div>
     </div>
     <div class="kpi">
       <div class="k"><i class="ph ph-arrow-down-left"></i>${monthName(k)} 수입</div>
@@ -546,7 +547,7 @@ function txTable(list, compact){
 function txRow(t, compact){
   const c = catOf(t.type === 'save' ? 'save' : t.cat);
   const g = t.type === 'save' ? S.goals.find(x => x.id === t.goalId) : null;
-  const sign = t.type === 'income' ? '+' : t.type === 'expense' ? '-' : '';
+  const sign = t.type === 'income' ? '+' : '-';
   const cls = t.type === 'income' ? 'pos' : '';
   const label = t.memo || (g ? g.name : c.name);
   return `<tr data-id="${t.id}">
@@ -818,7 +819,7 @@ function vSettings(){
       <section class="panel mt">
         <div class="p-head"><h2>시작 잔액</h2><button class="btn ghost" data-act="start-bal">수정</button></div>
         <div class="kv"><span>기록 시작 시점의 잔액</span><b class="num">${won(S.settings.startBalance || 0)}원</b></div>
-        <div class="kv" style="color:var(--faint);font-size:12.5px">현재 잔액 = 시작 잔액 + 누적 수입 - 누적 지출</div>
+        <div class="kv" style="color:var(--faint);font-size:12.5px">현재 잔액 = 시작 잔액 + 누적 수입 - 누적 지출 - 누적 저축</div>
       </section>
     </div>
     <div>
