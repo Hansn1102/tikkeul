@@ -308,6 +308,32 @@ function balance(){
   const sav = sum(S.txns.filter(t => t.type === 'save'));
   return (S.settings.startBalance || 0) + inc - exp - sav;
 }
+/* 월말 잔액 자동 저축: 2026년 11월부터, 달이 넘어가면 지난달 마지막 잔액을 통째로 저축으로 옮긴다.
+   id를 월별로 고정('sweep-YYYY-MM')해서 기기가 여러 대여도 한 번만 생긴다.
+   과거 거래를 고치면 금액도 다시 맞춘다. 잔액이 0 이하면 금액 0(목록에는 안 보임). */
+const SWEEP_FROM = '2026-11';
+const isSweep = t => t.auto === 'sweep';
+function syncSweeps(){
+  let changed = false;
+  const cur = thisMonth();
+  for(let k = SWEEP_FROM; k < cur; k = nextMonth(k)){
+    const id = 'sweep-' + k, end = `${k}-${pad(daysInMonth(k))}`;
+    const rows = S.txns.filter(t => t.id !== id && t.date <= end);
+    const b = (S.settings.startBalance || 0) + sum(rows.filter(t => t.type === 'income'))
+            - sum(rows.filter(t => t.type === 'expense')) - sum(rows.filter(t => t.type === 'save'));
+    const amount = Math.max(0, b);
+    let t = S.txns.find(x => x.id === id);
+    if(!t){
+      t = { id, auto:'sweep', date:end, amount, type:'save', cat:'save', memo:`${monthName(k)} 마지막 잔액 자동 저축`, goalId:null };
+      S.txns.push(t); changed = true;
+    } else if(t.amount !== amount || t.date !== end || t.type !== 'save'){
+      Object.assign(t, { amount, date:end, type:'save', cat:'save' }); changed = true;
+    }
+  }
+  if(changed) save();
+}
+function nextMonth(k){ const [y,m] = k.split('-').map(Number); return m === 12 ? `${y+1}-01` : `${y}-${pad(m+1)}`; }
+const sweptTotal = () => sum(S.txns.filter(t => isSweep(t)));
 const goalSaved = g => (g.seed || 0) + sum(S.txns.filter(t => t.type === 'save' && t.goalId === g.id));
 const sortTx = list => [...list].sort((a,b) => a.date === b.date ? b.id.localeCompare(a.id) : (a.date < b.date ? 1 : -1));
 
@@ -340,6 +366,7 @@ function banner(){
 }
 
 function render(){
+  syncSweeps();
   document.querySelectorAll('.nav button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
   document.getElementById('bar-title').textContent = TITLES[tab];
   document.getElementById('bar-sub').textContent =
@@ -359,7 +386,7 @@ function vDash(){
     <div class="kpi">
       <div class="k"><i class="ph ph-wallet"></i>현재 잔액</div>
       <div class="v num">${won(balance())}<small>원</small></div>
-      <div class="d">${(() => { const sv = sum(S.txns.filter(t => t.type === 'save')); return sv ? `저축 ${shortWon(sv)}원은 묶인 돈으로 제외` : `시작 잔액 ${shortWon(S.settings.startBalance || 0)}원에서 누적`; })()}</div>
+      <div class="d">${(() => { const sv = sum(S.txns.filter(t => t.type === 'save')), sw = sweptTotal(); return sv ? `저축 ${shortWon(sv)}원은 묶인 돈으로 제외${sw ? ` (월말 잔액 ${shortWon(sw)}원 포함)` : ''}` : `시작 잔액 ${shortWon(S.settings.startBalance || 0)}원에서 누적`; })()}</div>
     </div>
     <div class="kpi">
       <div class="k"><i class="ph ph-arrow-down-left"></i>${monthName(k)} 수입</div>
@@ -436,7 +463,7 @@ function vDash(){
     </section>`;
   })() : '';
 
-  const recent = sortTx(S.txns).slice(0,8);
+  const recent = sortTx(S.txns.filter(t => !(isSweep(t) && !t.amount))).slice(0,8);
   const recentPanel = `<section class="panel">
     <div class="p-head"><h2>최근 거래</h2><button class="btn ghost" data-tab-go="txns">전체 보기 <i class="ph ph-arrow-right"></i></button></div>
     ${recent.length ? `<div class="tblwrap">${txTable(recent, true)}</div>`
@@ -565,7 +592,7 @@ function txRow(t, compact){
 
 /* ---------- 거래 내역 ---------- */
 function vTxns(){
-  let list = sortTx(S.txns);
+  let list = sortTx(S.txns.filter(t => !(isSweep(t) && !t.amount)));
   if(filt.month !== 'all') list = list.filter(t => ym(t.date) === filt.month);
   if(filt.type !== 'all') list = list.filter(t => t.type === filt.type);
   if(filt.cat !== 'all') list = list.filter(t => t.cat === filt.cat);
@@ -820,6 +847,7 @@ function vSettings(){
         <div class="p-head"><h2>시작 잔액</h2><button class="btn ghost" data-act="start-bal">수정</button></div>
         <div class="kv"><span>기록 시작 시점의 잔액</span><b class="num">${won(S.settings.startBalance || 0)}원</b></div>
         <div class="kv" style="color:var(--faint);font-size:12.5px">현재 잔액 = 시작 잔액 + 누적 수입 - 누적 지출 - 누적 저축</div>
+        <div class="kv" style="color:var(--faint);font-size:12.5px">2026년 11월부터 매달 마지막 잔액은 다음 달 시작 때 저축으로 자동 이동합니다</div>
       </section>
     </div>
     <div>
@@ -1434,7 +1462,7 @@ document.addEventListener('click', e => {
   if(t.dataset.ftype){ filt.type = t.dataset.ftype; filt.limit = 60; return render(); }
   if(t.dataset.rank){ rankMode = t.dataset.rank; return render(); }
   if(t.dataset.months){ statMonths = Number(t.dataset.months); return render(); }
-  if(t.dataset.edit) return modalTx(S.txns.find(x => x.id === t.dataset.edit));
+  if(t.dataset.edit){ const ex = S.txns.find(x => x.id === t.dataset.edit); if(ex && isSweep(ex)){ toast('월말 자동 저축은 잔액에 맞춰 자동 계산됩니다'); return; } return modalTx(ex); }
   if(t.dataset.goalSave) return modalDeposit(t.dataset.goalSave);
   if(t.dataset.goalEdit) return modalGoal(S.goals.find(g => g.id === t.dataset.goalEdit));
   if(t.dataset.snap){
@@ -1449,6 +1477,7 @@ document.addEventListener('click', e => {
   if(t.dataset.billEdit) return modalBill(S.bills.find(x => x.id === t.dataset.billEdit));
   if(t.dataset.del){
     const tx = S.txns.find(x => x.id === t.dataset.del);
+    if(tx && isSweep(tx)){ toast('월말 자동 저축은 삭제할 수 없습니다'); return; }
     if(tx && confirm(`${won(tx.amount)}원 기록을 삭제할까요?`)){ S.txns = S.txns.filter(x => x.id !== tx.id); tombstone(tx.id); save(); render(); }
     return;
   }
