@@ -305,3 +305,7 @@ kbd{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;backg
 .bills.mini .bday b{font-size:12px}
 .pbar{width:70px;height:5px;border-radius:99px;background:var(--surface-2);overflow:hidden;display:block}
 .pbar i{display:block;height:100%;background:var(--accent);border-radius:99px}
+
+.kpis.k-5{grid-template-columns:repeat(5,1fr)}
+@media (max-width:1180px){.kpis.k-5 .kpi .v{font-size:20px}}
+@media (max-width:900px){.kpis.k-5{grid-template-columns:1fr 1fr}.kpis.k-5 .kpi:nth-child(5){border-left:0}}

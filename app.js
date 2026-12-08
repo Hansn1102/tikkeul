@@ -395,11 +395,16 @@ function vDash(){
   const prev = stat(lastMonths(2)[0]);
   const dExp = prev.expense ? m.expense - prev.expense : 0;
 
-  const kpis = `<div class="kpis">
+  const kpis = `<div class="kpis k-5">
     <div class="kpi">
       <div class="k"><i class="ph ph-wallet"></i>현재 잔액</div>
       <div class="v num">${won(balance())}<small>원</small></div>
-      <div class="d">${(() => { const sv = savingsTotal(); return sv ? `저축 ${shortWon(sv)}원은 현재 잔액에서 제외` : `시작 잔액 ${shortWon(S.settings.startBalance || 0)}원에서 누적`; })()}</div>
+      <div class="d">${savingsTotal() ? '이번 달 들어오고 나간 돈 기준' : `시작 잔액 ${shortWon(S.settings.startBalance || 0)}원에서 누적`}</div>
+    </div>
+    <div class="kpi">
+      <div class="k"><i class="ph ph-piggy-bank"></i>누적 저축</div>
+      <div class="v num">${won(savingsTotal())}<small>원</small></div>
+      <div class="d">${(() => { const last = sortTx(S.txns.filter(t => isSweep(t) && t.amount))[0]; return last ? `${monthName(ym(last.date))} 말 잔액 ${shortWon(last.amount)}원 이월` : '매달 마지막 잔액이 자동으로 쌓여요'; })()}</div>
     </div>
     <div class="kpi">
       <div class="k"><i class="ph ph-arrow-down-left"></i>${monthName(k)} 수입</div>
