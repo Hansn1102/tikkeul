@@ -316,6 +316,16 @@ const isSweep = t => t.auto === 'sweep';
 function syncSweeps(){
   let changed = false;
   const cur = thisMonth();
+  /* 대표님 요청(12-08): 11월 말 실제 잔액은 70만원. 모자란 만큼을 11/30 '+α 수익'으로 한 번만 채운다 */
+  if(cur > '2026-11' && !S.settings.adjNov2026){
+    const end = '2026-11-30', rows = S.txns.filter(t => t.date <= end && !isSweep(t));
+    const b = (S.settings.startBalance || 0) + sum(rows.filter(t => t.type === 'income'))
+            - sum(rows.filter(t => t.type === 'expense')) - sum(rows.filter(t => t.type === 'save'));
+    const gap = 700000 - b;
+    if(gap > 0 && !S.txns.some(t => t.id === 'adj-2026-11-alpha'))
+      S.txns.push({ id:'adj-2026-11-alpha', date:end, amount:gap, type:'income', cat:'etc_in', memo:'+α 수익', goalId:null });
+    S.settings.adjNov2026 = true; changed = true;
+  }
   for(let k = SWEEP_FROM; k < cur; k = nextMonth(k)){
     const id = 'sweep-' + k, end = `${k}-${pad(daysInMonth(k))}`;
     const rows = S.txns.filter(t => t.id !== id && t.date <= end);
@@ -334,6 +344,9 @@ function syncSweeps(){
 }
 function nextMonth(k){ const [y,m] = k.split('-').map(Number); return m === 12 ? `${y+1}-01` : `${y}-${pad(m+1)}`; }
 const sweptTotal = () => sum(S.txns.filter(t => isSweep(t)));
+/* 저축 금액 = 월말 잔액 이월분 누적 + 이월 시작 이후(12월~)에 직접 넣은 저축.
+   11월 이전의 저축 기록은 11월 말 잔액에 이미 반영된 것으로 본다 */
+const savingsTotal = () => sweptTotal() + sum(S.txns.filter(t => t.type === 'save' && !isSweep(t) && t.date > `${SWEEP_FROM}-${pad(daysInMonth(SWEEP_FROM))}`));
 const goalSaved = g => (g.seed || 0) + sum(S.txns.filter(t => t.type === 'save' && t.goalId === g.id));
 const sortTx = list => [...list].sort((a,b) => a.date === b.date ? b.id.localeCompare(a.id) : (a.date < b.date ? 1 : -1));
 
@@ -386,7 +399,7 @@ function vDash(){
     <div class="kpi">
       <div class="k"><i class="ph ph-wallet"></i>현재 잔액</div>
       <div class="v num">${won(balance())}<small>원</small></div>
-      <div class="d">${(() => { const sv = sum(S.txns.filter(t => t.type === 'save')), sw = sweptTotal(); return sv ? `저축 ${shortWon(sv)}원은 묶인 돈으로 제외${sw ? ` (월말 잔액 ${shortWon(sw)}원 포함)` : ''}` : `시작 잔액 ${shortWon(S.settings.startBalance || 0)}원에서 누적`; })()}</div>
+      <div class="d">${(() => { const sv = savingsTotal(); return sv ? `저축 ${shortWon(sv)}원은 현재 잔액에서 제외` : `시작 잔액 ${shortWon(S.settings.startBalance || 0)}원에서 누적`; })()}</div>
     </div>
     <div class="kpi">
       <div class="k"><i class="ph ph-arrow-down-left"></i>${monthName(k)} 수입</div>
