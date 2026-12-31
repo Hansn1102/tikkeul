@@ -326,6 +326,15 @@ function syncSweeps(){
       S.txns.push({ id:'adj-2026-11-alpha', date:end, amount:gap, type:'income', cat:'etc_in', memo:'+α 수익', goalId:null });
     S.settings.adjNov2026 = true; changed = true;
   }
+  /* 대표님 요청(12-31): 11월 말 이월 저축 70만원은 12월에 다 꺼내 씀 → 12/30 기준 저축 0원.
+     저축 인출 -70만 + 같은 금액 지출로 기록해서 현재 잔액은 그대로, 누적 저축만 맞춘다(한 번만) */
+  if(cur >= '2026-12' && !S.settings.adjDec2026SavUse){
+    if(!S.txns.some(t => t.id === 'adj-2026-12-savout')){
+      S.txns.push({ id:'adj-2026-12-savout', date:'2026-12-30', amount:-700000, type:'save', cat:'save', memo:'저축 인출(11월 이월분 사용)', goalId:null });
+      S.txns.push({ id:'adj-2026-12-savspent', date:'2026-12-30', amount:700000, type:'expense', cat:'etc', memo:'저축에서 꺼내 쓴 돈', goalId:null });
+    }
+    S.settings.adjDec2026SavUse = true; changed = true;
+  }
   for(let k = SWEEP_FROM; k < cur; k = nextMonth(k)){
     const id = 'sweep-' + k, end = `${k}-${pad(daysInMonth(k))}`;
     const rows = S.txns.filter(t => t.id !== id && t.date <= end);
@@ -592,7 +601,7 @@ function txTable(list, compact){
 function txRow(t, compact){
   const c = catOf(t.type === 'save' ? 'save' : t.cat);
   const g = t.type === 'save' ? S.goals.find(x => x.id === t.goalId) : null;
-  const sign = t.type === 'income' ? '+' : '-';
+  const sign = (t.type === 'income' || (t.type === 'save' && t.amount < 0)) ? '+' : '-';
   const cls = t.type === 'income' ? 'pos' : '';
   const label = t.memo || (g ? g.name : c.name);
   return `<tr data-id="${t.id}">
@@ -600,7 +609,7 @@ function txRow(t, compact){
     <td><span class="cat"><i class="ph ${c.icon}"></i>${c.name}</span></td>
     <td class="memo">${t.memo ? esc(label) : `<em>${esc(label)}</em>`}</td>
     ${compact ? '' : `<td><span class="tag ${t.type === 'income' ? 'in' : t.type === 'save' ? 'sv' : ''}">${t.type === 'income' ? '수입' : t.type === 'save' ? '저축' : '지출'}</span></td>`}
-    <td class="r amt num ${cls}">${sign}${won(t.amount)}</td>
+    <td class="r amt num ${cls}">${sign}${won(Math.abs(t.amount))}</td>
     <td class="acts">
       <button data-edit="${t.id}" title="수정"><i class="ph ph-pencil-simple"></i></button>
       <button data-del="${t.id}" title="삭제"><i class="ph ph-trash"></i></button>
