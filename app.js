@@ -212,7 +212,7 @@ function monthsUntil(due){
   return Math.max(0, (y - n.getFullYear())*12 + (m - (n.getMonth()+1)));
 }
 function lastMonths(n, from){
-  const out = [], d = from ? new Date(from + '-01') : new Date();
+  const out = [], d = from ? new Date(from + '-01T00:00:00') : new Date(); d.setDate(1); /* 31일에 setMonth(-1) 하면 같은 달로 튀는 버그 방지(12-31) */
   for(let i=0;i<n;i++){ out.unshift(monthKey(d)); d.setMonth(d.getMonth()-1); }
   return out;
 }
@@ -1302,7 +1302,7 @@ function modalBill(existing){
 }
 
 function modalGoal(g){
-  const d = new Date(); d.setMonth(d.getMonth()+12);
+  const d = new Date(); d.setDate(1); d.setMonth(d.getMonth()+12);
   const dId = 'goal.' + (g ? g.id : 'new'); const d0 = draftLoad(dId);
   const defDue = d0?.due || g?.due || monthKey(d);
   openModal(g ? '목표 수정' : '목돈 목표', `
